@@ -41,6 +41,16 @@ struct TheseusArgs {
     no_plot: bool,
     #[clap(short, long, default_value = "false")]
     all_filetypes: bool,
+    /// Maximum number of files considered for fuzzy rename detection (0 = unlimited).
+    ///
+    /// gitoxide silently disables rename detection for an entire commit once the number
+    /// of added/deleted files exceeds this limit, which causes the moved lines to be
+    /// counted as deleted-and-readded on the move date instead of keeping their original
+    /// cohort. Large reorganizations (directory moves, mass renames) are exactly the
+    /// commits that trip this, so the default is unlimited for correct attribution. Set a
+    /// finite value to bound worst-case running time on very large repositories.
+    #[clap(long, default_value = "0")]
+    rename_limit: usize,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -51,8 +61,14 @@ enum Subcommands {
     Analyze(TheseusArgs),
 }
 
-fn analyze_repo(repo_path: &str, outdir: PathBuf, all_filetypes: bool) -> Result<PathBuf> {
-    let res = theseus::run_theseus(repo_path, all_filetypes).expect("Error running theseus");
+fn analyze_repo(
+    repo_path: &str,
+    outdir: PathBuf,
+    all_filetypes: bool,
+    rename_limit: usize,
+) -> Result<PathBuf> {
+    let res = theseus::run_theseus(repo_path, all_filetypes, rename_limit)
+        .expect("Error running theseus");
     let formatted_data = formatter::format_cohort_data(res);
     let cohorts_file = outdir.join("cohorts.json");
     println!("Writing cohort data to {}", cohorts_file.display());
@@ -70,8 +86,13 @@ fn main() -> Result<()> {
 
             let outdir = args.outdir.unwrap_or_else(|| PathBuf::from(repo_name));
             fs::create_dir_all(&outdir)?;
-            let cohorts_file = analyze_repo(&args.repo_path, outdir.clone(), args.all_filetypes)
-                .expect("Error analyzing repo");
+            let cohorts_file = analyze_repo(
+                &args.repo_path,
+                outdir.clone(),
+                args.all_filetypes,
+                args.rename_limit,
+            )
+            .expect("Error analyzing repo");
             if !args.no_plot {
                 if python_runner.is_some() {
                     let image_file = outdir.join("stackplot.png");

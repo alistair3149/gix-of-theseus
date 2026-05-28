@@ -33,6 +33,7 @@ pub struct TheseusResult {
 pub fn run_theseus(
     repo_path: &str,
     all_filetypes: bool,
+    rename_limit: usize,
 ) -> Result<TheseusResult, Box<dyn std::error::Error>> {
     let repo = gix::open(repo_path)?;
     let safe_repo = repo.clone().into_sync();
@@ -100,7 +101,10 @@ pub fn run_theseus(
                 },
                 gix::diff::tree_with_rewrites::Options {
                     location: Some(gix::diff::tree::recorder::Location::Path),
-                    rewrites: Some(gix::diff::Rewrites::default()),
+                    rewrites: Some(gix::diff::Rewrites {
+                        limit: rename_limit,
+                        ..gix::diff::Rewrites::default()
+                    }),
                 },
             )
             .expect("tree diff failed");
